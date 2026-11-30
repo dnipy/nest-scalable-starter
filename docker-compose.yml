@@ -1,0 +1,115 @@
+# Dev INFRASTRUCTURE only: Postgres + the two Redis instances.
+#
+#   docker compose -f docker-compose.dev.yml up -d                    start everything
+#   docker compose -f docker-compose.dev.yml --profile tools up -d    + RedisInsight GUI
+#   docker compose -f docker-compose.dev.yml ps                       status / health
+#   docker compose -f docker-compose.dev.yml down                     stop, KEEP data
+#   docker compose -f docker-compose.dev.yml down -v                  stop and WIPE data
+#
+# Ports are published on 127.0.0.1 only. Values come from .env (see .env.example);
+# the defaults after ":-" are used when a variable is missing.
+
+name: nest-starter-dev
+
+services:
+  #################################################
+  # Postgres
+  #################################################
+  postgres:
+    image: postgres:16-alpine
+    container_name: nestdev_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-nest_starter}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  #################################################
+  # Redis CACHE  - disposable: LRU eviction, no persistence
+  # Same policy as prod (redis-cache.conf) so cache-eviction bugs show up in dev.
+  #################################################
+  redis-cache:
+    image: redis:7
+    container_name: nestdev_redis_cache
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    ports:
+      - "127.0.0.1:${REDIS_CACHE_PORT:-6379}:6379"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  #################################################
+  # Redis DATA  - persistent: noeviction + AOF
+  # OTP, counters, locks, throttler, BullMQ. Same policy as prod (redis-data.conf).
+  #################################################
+  redis-data:
+    image: redis:7
+    container_name: nestdev_redis_data
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+    ports:
+      - "127.0.0.1:${REDIS_DATA_PORT:-6380}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  #################################################
+  # Optional GUI -> http://127.0.0.1:5540   (only with: --profile tools)
+  # Add two databases inside it, using the container network names:
+  #   host "redis-cache" port 6379   and   host "redis-data" port 6379
+  #################################################
+  redisinsight:
+    profiles: ["tools"]
+    image: redis/redisinsight:latest
+    container_name: nestdev_redisinsight
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5540:5540"
+    volumes:
+      - redisinsight_data:/data
+    depends_on:
+      redis-cache:
+        condition: service_healthy
+      redis-data:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  redisinsight_data:

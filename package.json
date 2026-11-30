@@ -10,8 +10,10 @@
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start:api": "node --require ./scripts/otel-instrumentation.js dist/src/apps/api/main.js",
     "start:worker": "node --require ./scripts/otel-instrumentation.js dist/src/apps/worker/main.js",
+    "start:scheduler": "node --require ./scripts/otel-instrumentation.js dist/apps/scheduler/main.js",
     "start:dev:api": "cross-env LOG_FILE=./logs/api.log OTEL_SERVICE_NAME=nestapp-api NODE_OPTIONS=\"--require ./scripts/otel-instrumentation.js\" nest start --watch --entryFile apps/api/main",
     "start:dev:worker": "cross-env LOG_FILE=./logs/worker.log OTEL_SERVICE_NAME=nestapp-worker NODE_OPTIONS=\"--require ./scripts/otel-instrumentation.js\" nest start --watch --entryFile apps/worker/main",
+    "start:dev:scheduler": "cross-env LOG_FILE=./logs/scheduler.log OTEL_SERVICE_NAME=nestapp-scheduler NODE_OPTIONS=\"--require ./scripts/otel-instrumentation.js\" nest start --watch --entryFile apps/scheduler/main",
     "prisma:generate": "npx prisma generate",
     "prisma:migrate:dev": "npx prisma migrate dev",
     "prisma:studio": "npx prisma studio"
@@ -35,6 +37,7 @@
     "@nestjs/platform-socket.io": "^11.1.19",
     "@nestjs/schedule": "^6.1.3",
     "@nestjs/serve-static": "^5.0.3",
+    "@nestjs/swagger": "^12.1.3",
     "@nestjs/throttler": "^6.4.0",
     "@nestjs/websockets": "^11.1.19",
     "@opentelemetry/api": "^1.9.1",

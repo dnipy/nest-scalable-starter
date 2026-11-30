@@ -1,24 +1,48 @@
-import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, OnApplicationShutdown } from '@nestjs/common';
 import Redis from 'ioredis';
 import { Logger } from 'nestjs-pino';
+import { REDIS_CLIENTS } from './redis.constants';
 
+const QUIT_TIMEOUT_MS = 3_000;
+
+/**
+ * Owns shutdown of EVERY Redis client in the app.
+ *
+ * Runs in onApplicationShutdown, i.e. after onModuleDestroy and
+ * beforeApplicationShutdown handlers, so in-flight work can still use Redis
+ * while the app drains. Don't call redis.disconnect() anywhere else.
+ */
 @Injectable()
-export class RedisLifecycle implements OnModuleDestroy {
+export class RedisLifecycle implements OnApplicationShutdown {
   constructor(
-    @Inject('REDIS')
-    private readonly redis: Redis,
-    private logger: Logger
+    @Inject(REDIS_CLIENTS) private readonly clients: Redis[],
+    private readonly logger: Logger,
   ) {}
 
-  async onModuleDestroy() {
+  async onApplicationShutdown(): Promise<void> {
+    await Promise.allSettled(this.clients.map((client) => this.close(client)));
+    this.logger.log('all clients closed', 'RedisLifecycle');
+  }
+
+  /** Graceful QUIT, falling back to a hard disconnect if Redis is unreachable. */
+  private async close(client: Redis): Promise<void> {
+    if (client.status === 'end') return;
+
+    let timer: NodeJS.Timeout | undefined;
     try {
-      if (this.redis.status !== 'end') {
-        await this.redis.quit();
-      }
+      await Promise.race([
+        client.quit(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error('quit timeout')),
+            QUIT_TIMEOUT_MS,
+          );
+        }),
+      ]);
     } catch {
-      this.redis.disconnect();
+      client.disconnect();
     } finally {
-      this.logger.log('Redis client closed');
+      if (timer) clearTimeout(timer);
     }
   }
 }

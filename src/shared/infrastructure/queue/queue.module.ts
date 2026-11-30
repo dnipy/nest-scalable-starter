@@ -1,16 +1,16 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
-import { BullBoardService } from './bull-board.service';
+import Redis from 'ioredis';
 import { AppRedisModule } from '../redis/redis.module';
+import { REDIS_QUEUE } from '../redis/redis.constants';
+import { BullBoardService } from './bull-board.service';
 
 @Module({
   imports: [
     BullModule.forRootAsync({
       imports: [AppRedisModule],
-      useFactory: (redisConfig) => ({
-        connection: redisConfig,
-      }),
-      inject: ['REDIS'],
+      inject: [REDIS_QUEUE],
+      useFactory: (connection: Redis) => ({ connection }),
     }),
     BullModule.registerQueue({
       name: 'subscription-renewal',

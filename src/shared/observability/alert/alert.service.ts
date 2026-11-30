@@ -1,22 +1,22 @@
 import { Injectable } from '@nestjs/common';
 import { TelegramNotifier } from './notifiers/telegram.service';
 import { BaleNotifier } from './notifiers/bale.service';
-import { CacheService } from 'src/shared/infrastructure/cache/cache.service';
 import { createHash } from 'crypto';
+import { RedisStoreService } from 'src/shared/infrastructure/redis-store/redis-store.service';
 
 @Injectable()
 export class AlertService {
   constructor(
     private readonly telegram: TelegramNotifier,
     private readonly bale: BaleNotifier,
-    private readonly cache: CacheService,
+    private readonly dataStore: RedisStoreService,
   ) {}
 
   async send(message: string, cooldownSeconds = 1500, bypassCooldown = false) {
     if (!bypassCooldown) {
       const key = this.buildKey(message);
 
-      const shouldSend = await this.cache.setNX(key, '1', cooldownSeconds);
+      const shouldSend = await this.dataStore.setNX(key, '1', cooldownSeconds);
 
       if (!shouldSend) {
         return;

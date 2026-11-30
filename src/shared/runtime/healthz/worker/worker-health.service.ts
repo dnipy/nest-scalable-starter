@@ -1,39 +1,54 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { CacheService } from 'src/shared/infrastructure/cache/cache.service';
 import { Logger } from 'nestjs-pino';
+import { hostname } from 'node:os';
+import { CacheService } from 'src/shared/infrastructure/cache/cache.service';
 
 @Injectable()
 export class WorkerHeartbeatService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
-  private key = 'monitor:worker:heartbeat';
+  private inFlight = false;
+
+  private readonly key = `monitor:worker:heartbeat:${hostname()}:${process.pid}`;
 
   constructor(
     private readonly cache: CacheService,
     private readonly logger: Logger,
   ) {}
 
-  async onModuleInit() {
-    this.logger.log({ key: this.key }, `worker start beating to ${this.key}`);
+  async onModuleInit(): Promise<void> {
+    this.logger.log({ key: this.key }, 'Worker heartbeat started');
+
     await this.beat();
 
     this.timer = setInterval(() => {
       void this.beat();
-    }, 5000);
+    }, 5_000);
+
+    this.timer.unref();
   }
 
-  private async beat() {
-    this.logger.log(
-      { key: this.key },
-      `worker beat and attached to ${this.key}`,
-    );
-    await this.cache.set(this.key, Date.now().toString(), 15);
+  private async beat(): Promise<void> {
+    if (this.inFlight) return;
+
+    this.inFlight = true;
+
+    try {
+      await this.cache.set(this.key, Date.now().toString(), 15);
+    } catch (error) {
+      this.logger.error(
+        { err: error, key: this.key },
+        'Failed to update worker heartbeat',
+      );
+    } finally {
+      this.inFlight = false;
+    }
   }
 
-  onModuleDestroy() {
-    this.logger.log(
-      { key: this.key },
-      `worker stop beaing to ${this.key} due module destroy`,
-    );
-    if (this.timer) clearInterval(this.timer);
+  onModuleDestroy(): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+    }
+
+    this.logger.log({ key: this.key }, 'Worker heartbeat stopped');
   }
 }

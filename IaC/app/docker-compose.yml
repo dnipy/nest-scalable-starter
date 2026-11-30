@@ -54,14 +54,46 @@ services:
       retries: 5
 
   #################################################
-  # Redis
+  # Redis - CACHE (disposable: no persistence, LRU eviction)
   #################################################
 
-  redis:
+  redis-cache:
     <<: *common
 
     image: redis:7
-    container_name: nestapp_redis
+    container_name: nestapp_redis_cache
+
+    command:
+      - redis-server
+      - /usr/local/etc/redis/redis.conf
+
+    expose:
+      - "6379"
+
+    # No volume: this instance is allowed to lose everything on restart
+    tmpfs:
+      - /data
+
+    volumes:
+      - ./conf/redis/redis-cache.conf:/usr/local/etc/redis/redis.conf:ro
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  #################################################
+  # Redis - DATA (persistent: noeviction + AOF)
+  # Rename of the old `redis` service. Keeping the same redis_data
+  # volume means queued jobs and live state survive the migration.
+  #################################################
+
+  redis-data:
+    <<: *common
+
+    image: redis:7
+    container_name: nestapp_redis_data
 
     command:
       - redis-server
@@ -72,12 +104,10 @@ services:
 
     volumes:
       - redis_data:/data
-
-      - ./conf/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - ./conf/redis/redis-data.conf:/usr/local/etc/redis/redis.conf:ro
 
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-
       interval: 20s
       timeout: 5s
       retries: 5
@@ -172,14 +202,20 @@ services:
     environment:
       - OTEL_SERVICE_NAME=nestapp-api
     depends_on:
-      pgbouncer:
-        condition: service_healthy
-
       migrate:
         condition: service_completed_successfully
 
-      redis:
+      pgbouncer:
         condition: service_healthy
+
+      redis-cache:
+        condition: service_healthy
+
+      redis-data:
+        condition: service_healthy
+
+      # redis:
+      #   condition: service_healthy
 
     read_only: true
 
@@ -219,13 +255,16 @@ services:
       - OTEL_SERVICE_NAME=nestapp-worker
 
     depends_on:
-      pgbouncer:
-        condition: service_healthy
-
       migrate:
         condition: service_completed_successfully
 
-      redis:
+      pgbouncer:
+        condition: service_healthy
+
+      redis-cache:
+        condition: service_healthy
+
+      redis-data:
         condition: service_healthy
 
     read_only: true

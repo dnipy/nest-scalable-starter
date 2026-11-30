@@ -21,9 +21,9 @@ const metricExporterUrl =
   process.env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT ??
   'http://localhost:4318/v1/metrics';
 
-console.log({
-  OTEL_SERVICE_NAME: process.env.OTEL_SERVICE_NAME,
-});
+console.log(`
+  OTEL_SERVICE_NAME: ${process.env.OTEL_SERVICE_NAME}
+  `);
 
 const sdk = new NodeSDK({
   instrumentations: [
@@ -45,7 +45,7 @@ const sdk = new NodeSDK({
       },
 
       '@opentelemetry/instrumentation-http': {
-        ignoreIncomingRequestHook: req =>
+        ignoreIncomingRequestHook: (req) =>
           /^\/(healthz|livez|readyz|metrics)/.test(req.url ?? ''),
       },
     }),
@@ -61,9 +61,9 @@ const sdk = new NodeSDK({
 
 sdk.start();
 
-const shutdown = async () => {
-  await sdk.shutdown().catch(() => {});
-};
+// const shutdown = async () => {
+//   await sdk.shutdown().catch(() => {});
+// };
 
-process.once('SIGTERM', shutdown);
-process.once('SIGINT', shutdown);
+// process.once('SIGTERM', shutdown);
+// process.once('SIGINT', shutdown);
