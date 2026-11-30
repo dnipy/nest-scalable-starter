@@ -2,14 +2,10 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from 'nestjs-pino';
 import { ValidationPipe } from '@nestjs/common';
-
 import { ApiModule } from './api.module';
-
 import { configureRuntime } from 'src/shared/runtime/bootstrap/configure-runtime';
-
 import { GlobalExceptionFilter } from 'src/shared/http/filters/exception.filter';
 import { validationExceptionFactory } from 'src/shared/http/exceptions/validation-exception.factory';
-
 import { ErrorTrackingService } from 'src/shared/observability/error-tracking/error-tracking.service';
 import { BullBoardService } from 'src/shared/infrastructure/queue/bull-board.service';
 import { setupSwagger } from 'src/shared/http/docs/swagger';
